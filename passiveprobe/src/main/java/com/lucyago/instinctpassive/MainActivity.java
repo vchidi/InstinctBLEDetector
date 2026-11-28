@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     private BluetoothGatt activeGatt;
     private final java.util.ArrayDeque<BluetoothGattCharacteristic> metadataQueue=new java.util.ArrayDeque<>();
     private BluetoothGattCharacteristic pendingRead;
+    private long readStartMs;
     private boolean gattBusy;
     private boolean gattAttempted;
     private final Runnable gattTimeout = () -> { append("Tiempo límite GATT (20 s)."); closeGatt(); };
@@ -78,7 +79,7 @@ public class MainActivity extends Activity {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(28, 32, 28, 24);
         TextView title = new TextView(this);
-        title.setText("Instinct Go — laboratorio sensor retirado v5");
+        title.setText("Instinct Go — laboratorio sensor retirado v6");
         title.setTextSize(21);
         layout.addView(title);
         TextView description = new TextView(this);
@@ -213,7 +214,7 @@ public class MainActivity extends Activity {
         if (running || gattBusy || gattAttempted || matching!=1 || candidate==null) return;
         new AlertDialog.Builder(this)
             .setTitle("Conexión experimental: posible pérdida de MiniMed Go")
-            .setMessage("SOLO con sensor antiguo retirado y aislado físicamente del sensor activo. La conexión puede interrumpir la monitorización. Esta prueba descubre UUID y lee metadatos estándar y estado; NO lee glucosa ni autentica. No la ejecutes con el sensor nuevo. ¿Continuar?")
+            .setMessage("SOLO con sensor antiguo retirado y aislado físicamente del sensor activo. La conexión puede interrumpir la monitorización. Esta prueba descubre UUID y lee únicamente estado; NO lee glucosa ni autentica. No la ejecutes con el sensor nuevo. ¿Continuar?")
             .setNegativeButton("Cancelar", (d,w)->{})
             .setPositiveButton("Esperar anuncio nuevo", (d,w)->connectGattTest())
             .show();
@@ -264,7 +265,7 @@ public class MainActivity extends Activity {
         gattBusy=true;
         inspect.setEnabled(false);
         start.setEnabled(false);
-        append("Intentando conexión GATT (20 s máximo). Sin emparejar, escribir ni suscribirse. Lectura limitada a metadatos estándar y estado.");
+        append("Intentando conexión GATT (20 s máximo). Sin emparejar, escribir ni suscribirse. Lectura exclusiva del estado.");
         handler.postDelayed(gattTimeout,20000);
         try {
             activeGatt=candidate.connectGatt(this,false,gattCallback,BluetoothDevice.TRANSPORT_LE);
@@ -309,7 +310,7 @@ public class MainActivity extends Activity {
                             total++;
                         }
                     }
-                    append("Descubrimiento terminado. Características: "+total);
+                    append("Descubrimiento terminado tras "+(android.os.SystemClock.elapsedRealtime()-connectionStartMs)+" ms. Características: "+total);
                     append(Libre3GattFingerprint.inspect(services,characteristics).summary());
                     readMetadata(g); return;
                 } else append("Error descubriendo servicios: "+status);
@@ -319,14 +320,12 @@ public class MainActivity extends Activity {
     };
     private void readMetadata(BluetoothGatt g){
         metadataQueue.clear();
-        for(BluetoothGattService service:g.getServices()){
-            String serviceId=service.getUuid().toString();
-            if(!serviceId.startsWith("00001800-") && !serviceId.startsWith("0000180a-") && !serviceId.equals(LIBRE3_SERVICE)) continue;
-            for(BluetoothGattCharacteristic ch:service.getCharacteristics()){
-                String id=ch.getUuid().toString();
-                if((id.equals("08981482-ef89-11e9-81b4-2a2ae2dbcce4") || id.startsWith("00002a00-") || id.startsWith("00002a28-") || id.startsWith("00002a29-") || id.startsWith("00002a24-") || id.startsWith("00002a26-")) && (ch.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ)!=0) metadataQueue.add(ch);
-            }
+        BluetoothGattService service=g.getService(UUID.fromString(LIBRE3_SERVICE));
+        BluetoothGattCharacteristic ch=service==null?null:service.getCharacteristic(UUID.fromString("08981482-ef89-11e9-81b4-2a2ae2dbcce4"));
+        if(ch==null || (ch.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ)==0){
+            append("Estado no disponible para lectura."); closeGatt(); return;
         }
+        metadataQueue.add(ch);
         nextMetadata(g);
     }
     private void nextMetadata(BluetoothGatt g){
@@ -334,8 +333,9 @@ public class MainActivity extends Activity {
         BluetoothGattCharacteristic ch=metadataQueue.poll();
         if(ch==null){append("Lecturas terminadas. Sin autenticación ni escrituras. No interpretar como glucosa.");closeGatt();return;}
         pendingRead=ch;
+        readStartMs=android.os.SystemClock.elapsedRealtime();
         append("Solicitando lectura "+ch.getUuid());
-        try{if(!g.readCharacteristic(ch)){append("Lectura no iniciada: "+ch.getUuid());nextMetadata(g);}}
+        try{if(!g.readCharacteristic(ch)){append("Lectura no iniciada: "+ch.getUuid());closeGatt();}}
         catch(SecurityException ex){append("Permiso de lectura denegado.");closeGatt();}
     }
     private void metadataResult(BluetoothGatt g,BluetoothGattCharacteristic ch,byte[] value,int status){
@@ -343,6 +343,7 @@ public class MainActivity extends Activity {
             if(!gattBusy || g!=activeGatt) return;
             if(pendingRead!=ch) return;
             pendingRead=null;
+            append("Resultado lectura tras "+(android.os.SystemClock.elapsedRealtime()-readStartMs)+" ms; código "+status);
             String id=ch.getUuid().toString();
             if(status==0 && value!=null){
                 String v=new String(value,java.nio.charset.StandardCharsets.UTF_8).replaceAll("[^\\p{Print}]","?");
@@ -353,7 +354,7 @@ public class MainActivity extends Activity {
                     for(int i=0;i<Math.min(value.length,128);i++) hex.append(String.format(java.util.Locale.ROOT,"%02X ",value[i]&255));
                     append("BINARIO "+id+" longitud="+value.length+" hex="+hex+(value.length>128?" (truncado)":""));
                 }
-            }else append("METADATO "+id+" error "+status);
+            }else { append("METADATO "+id+" error "+status); closeGatt(); return; }
             nextMetadata(g);
         });
     }
