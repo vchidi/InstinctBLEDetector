@@ -4,389 +4,325 @@ import android.Manifest;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
-import android.bluetooth.BluetoothGatt;
-import android.bluetooth.BluetoothGattCallback;
-import android.bluetooth.BluetoothGattService;
-import android.bluetooth.BluetoothGattCharacteristic;
-import android.bluetooth.BluetoothProfile;
-import android.app.AlertDialog;
-import android.content.Intent;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+/**
+ * V7 passive edition: no GATT, NFC, pairing, writes, access to credentials, network or glucose.
+ * The laboratory flow demo is synthetic and never calls any Bluetooth API.
+ */
 public class MainActivity extends Activity {
-    private static final String LIBRE3_SERVICE = "089810cc-ef89-11e9-81b4-2a2ae2dbcce4";
-    private static final int REQ_SCAN = 100;
+    private static final UUID REFERENCE_SERVICE = UUID.fromString("089810cc-ef89-11e9-81b4-2a2ae2dbcce4");
+    private static final long SCAN_MS = 90000;
+    private static final int REQUEST_SCAN = 100;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Set<String> seen = new HashSet<>();
+    private final PhaseClock clock = new PhaseClock();
+    private final Set<BluetoothDevice> devices = new HashSet<>();
+    private final Map<BluetoothDevice, CandidateStats> candidates = new HashMap<>();
     private BluetoothLeScanner scanner;
-    private TextView output;
-    private Button start;
-    private Button inspect;
-    private Button share;
-    private BluetoothDevice candidate;
-    private long lastConnectableMs;
-    private long minGap=Long.MAX_VALUE,maxGap=0;
-    private boolean waitingFresh;
-    private final Runnable freshTimeout=()->{ append("Sin anuncio nuevo en 90 s."); cancelFresh(); };
-    private int connectablePackets;
-    private long connectionStartMs;
-    private BluetoothGatt activeGatt;
-    private final java.util.ArrayDeque<BluetoothGattCharacteristic> metadataQueue=new java.util.ArrayDeque<>();
-    private BluetoothGattCharacteristic pendingRead;
-    private long readStartMs;
-    private boolean gattBusy;
-    private boolean gattAttempted;
-    private final Runnable gattTimeout = () -> { append("Tiempo límite GATT (20 s)."); closeGatt(); };
-    private boolean running;
-    private int count;
-    private int matching;
-    private int compatiblePackets;
-    private int minRssi=127, maxRssi=-127;
-    private long sumRssi;
-    private int sampleCount;
-    private final Set<Integer> manufacturerIds = new HashSet<>();
-    private final Set<String> serviceDataShapes = new HashSet<>();
-    private final Runnable stopLater = this::stopScan;
-    private final ScanCallback callback = new ScanCallback() {
-        @Override public void onScanResult(int callbackType, ScanResult result) { process(result); }
-        @Override public void onBatchScanResults(java.util.List<ScanResult> results) {
-            for (ScanResult r : results) process(r);
-        }
-        @Override public void onScanFailed(int errorCode) {
-            runOnUiThread(() -> { stopScan(); append("Error de escaneo BLE: " + errorCode); });
-        }
-    };
+    private ScanCallback activeCallback;
+    private TextView countdown, summary, report;
+    private Button scanButton, demoButton, cancelButton, shareButton;
+    private boolean scanning, demo;
+    private int advertisements, compatibleAds;
+    private long generation;
+    private int demoStage;
+    private long demoStageStarted;
+    private final Runnable tick = this::tick;
 
-    @Override public void onCreate(Bundle saved) {
-        super.onCreate(saved);
+    private static final class CandidateStats {
+        int count, connectable, min = 127, max = -127;
+        long sum, last = -1, minGap = Long.MAX_VALUE, maxGap;
+        void add(ScanResult r) {
+            count++;
+            int rssi = r.getRssi();
+            min = Math.min(min, rssi); max = Math.max(max, rssi); sum += rssi;
+            if (r.isConnectable()) {
+                connectable++;
+                long t = r.getTimestampNanos() / 1000000L;
+                if (last >= 0 && t >= last) {
+                    long gap = t - last;
+                    minGap = Math.min(minGap, gap); maxGap = Math.max(maxGap, gap);
+                }
+                if (t >= last) last = t;
+            }
+        }
+        String describe() {
+            return count + " anuncios, " + connectable + " conectables; RSSI medio "
+                    + (sum / count) + " dBm, rango " + min + " a " + max + " dBm"
+                    + (minGap == Long.MAX_VALUE ? "" : "; intervalo entre conectables " + minGap + "–" + maxGap + " ms");
+        }
+    }
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(28, 32, 28, 24);
+        layout.setPadding(28, 24, 28, 24);
         TextView title = new TextView(this);
-        title.setText("Instinct Go — laboratorio sensor retirado v6");
-        title.setTextSize(21);
+        title.setText("Instinct Go · v7 pasiva");
+        title.setTextSize(24);
         layout.addView(title);
         TextView description = new TextView(this);
-        description.setText("\n1. Escaneo pasivo 90 s. 2. Opcional: conexión GATT experimental de 20 s SOLO con sensor antiguo retirado y aislado del activo. Puede interrumpir MiniMed Go. NO autentica ni obtiene glucosa. No probar con el sensor nuevo.\n");
+        description.setText("Escaneo de anuncios BLE sin conexiones. No desconectes MiniMed Go. "
+                + "La simulación de laboratorio no utiliza Bluetooth ni muestra glucosa real.");
         layout.addView(description);
-        start = new Button(this);
-        start.setText("Escanear 90 segundos");
-        layout.addView(start);
-        inspect = new Button(this);
-        inspect.setText("2. Explorar GATT (solo sensor retirado y aislado)");
-        inspect.setEnabled(false);
-        layout.addView(inspect);
-        share = new Button(this);
-        share.setText("Compartir informe");
-        layout.addView(share);
-        output = new TextView(this);
-        output.setText("Esperando. No hace falta desconectar el iPhone.");
-        layout.addView(output);
+        countdown = new TextView(this);
+        countdown.setTextSize(26);
+        countdown.setText("Listo");
+        layout.addView(countdown);
+        summary = new TextView(this);
+        summary.setText("Sin prueba en curso.");
+        layout.addView(summary);
+        scanButton = new Button(this);
+        scanButton.setText("Escanear 90 segundos");
+        layout.addView(scanButton);
+        demoButton = new Button(this);
+        demoButton.setText("Simular fases (sin sensor)");
+        layout.addView(demoButton);
+        cancelButton = new Button(this);
+        cancelButton.setText("Cancelar");
+        layout.addView(cancelButton);
+        shareButton = new Button(this);
+        shareButton.setText("Compartir informe");
+        layout.addView(shareButton);
+        report = new TextView(this);
+        report.setText("Instinct Go v7 · sin prueba");
+        report.setTextIsSelectable(true);
         ScrollView scroll = new ScrollView(this);
-        scroll.addView(layout);
-        setContentView(scroll);
-        start.setOnClickListener(v -> begin());
-        inspect.setOnClickListener(v -> confirmGatt());
-        share.setOnClickListener(v -> shareReport());
-    }
-    private void append(String message) {
-        output.append("\n" + message);
-    }
-    private void begin() {
-        if (running || gattBusy || waitingFresh) return;
-        BluetoothManager manager = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
-        BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
-        if (adapter == null || !adapter.isEnabled()) {
-            output.setText("Activa Bluetooth en el Samsung."); return;
-        }
-        if (Build.VERSION.SDK_INT >= 31 &&
-                checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_SCAN}, REQ_SCAN);
-            return;
-        }
-        if (Build.VERSION.SDK_INT < 31 &&
-                checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_SCAN);
-            return;
-        }
-        scanner = adapter.getBluetoothLeScanner();
-        if (scanner == null) { output.setText("No se puede iniciar el escáner BLE."); return; }
-        candidate=null; lastConnectableMs=0; connectablePackets=0; minGap=Long.MAX_VALUE; maxGap=0; inspect.setEnabled(false);
-        seen.clear(); count=0; matching=0; compatiblePackets=0;
-        minRssi=127; maxRssi=-127; sumRssi=0; sampleCount=0;
-        manufacturerIds.clear(); serviceDataShapes.clear();
-        output.setText("Escaneando anuncios BLE (90 s). Sin conexiones.");
-        ScanSettings settings = new ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
-        try {
-            scanner.startScan(null, settings, callback);
-            running=true; start.setEnabled(false);
-            handler.postDelayed(stopLater, 90000);
-        } catch (SecurityException | IllegalStateException e) {
-            output.setText("No se pudo escanear: " + e.getClass().getSimpleName());
-        }
-    }
-    private void process(ScanResult r) {
-        if (!running || r.getScanRecord()==null) return;
-        count++;
-        boolean match = false;
-        if (r.getScanRecord().getServiceUuids()!=null) {
-            for (android.os.ParcelUuid u : r.getScanRecord().getServiceUuids())
-                if (UUID.fromString(LIBRE3_SERVICE).equals(u.getUuid())) match = true;
-        }
-        // MAC is not displayed or exported. Android may randomize addresses.
-        String key = r.getDevice().getAddress();
-        if (match) {
-            compatiblePackets++;
-            if(r.isConnectable()) { long now=r.getTimestampNanos()/1000000L; if(lastConnectableMs>0 && now>=lastConnectableMs){long gap=now-lastConnectableMs; minGap=Math.min(minGap,gap); maxGap=Math.max(maxGap,gap);} connectablePackets++; lastConnectableMs=now; }
-            int rssi=r.getRssi();
-            minRssi=Math.min(minRssi,rssi);
-            maxRssi=Math.max(maxRssi,rssi);
-            sumRssi+=rssi;
-            sampleCount++;
-            android.bluetooth.le.ScanRecord record=r.getScanRecord();
-            android.util.SparseArray<byte[]> manufacturer=record.getManufacturerSpecificData();
-            if (manufacturer!=null) {
-                for(int i=0;i<manufacturer.size();i++) manufacturerIds.add(manufacturer.keyAt(i));
-            }
-            java.util.Map<android.os.ParcelUuid,byte[]> serviceData=record.getServiceData();
-            if(serviceData!=null) {
-                for(java.util.Map.Entry<android.os.ParcelUuid,byte[]> entry:serviceData.entrySet()) {
-                    byte[] data=entry.getValue();
-                    serviceDataShapes.add(entry.getKey().toString()+": "+(data==null?0:data.length)+" bytes");
-                }
-            }
-            if (seen.add(key)) {
-                matching++;
-                if (matching==1) candidate=r.getDevice(); else candidate=null;
-                final int num=matching;
-                runOnUiThread(() -> append("Dispositivo compatible #" + num +
-                    " | primer RSSI " + rssi + " dBm. Identidad sin confirmar."));
-            }
-        }
-    }
-    private void stopScan() {
-        handler.removeCallbacks(stopLater);
-        if (running) {
-            running=false;
-            try { if (scanner!=null) scanner.stopScan(callback); }
-            catch (SecurityException ignored) {}
-            start.setEnabled(true);
-            append("Finalizado. Anuncios totales: " + count +
-                    ". Dispositivos con UUID compatible: " + matching +
-                    ". Anuncios compatibles: " + compatiblePackets +
-                    ". Ninguna conexión realizada.");
-            if (sampleCount>0) {
-                append("RSSI compatibles: mínimo " + minRssi + " dBm, máximo " +
-                    maxRssi + " dBm, media " + (sumRssi/sampleCount) + " dBm.");
-                append("Identificadores públicos de fabricante BLE (no números de serie): " +
-                    (manufacturerIds.isEmpty() ? "ninguno" : manufacturerIds.toString()));
-                append("Longitudes de datos de servicio: " +
-                    (serviceDataShapes.isEmpty() ? "ninguna" : serviceDataShapes.toString()));
-                append("Escaneo: no se guardan MAC ni datos binarios de anuncios.");
-                append("Anuncios conectables: "+connectablePackets+" de "+compatiblePackets);
-                if(minGap!=Long.MAX_VALUE) append("Intervalos entre anuncios (ms): mínimo "+minGap+", máximo "+maxGap);
-                if(matching==1 && candidate!=null && !gattAttempted && connectablePackets>0) {
-                    inspect.setEnabled(true);
-                    append("Un único candidato: puedes elegir la prueba GATT experimental.");
-                } else append("GATT deshabilitado: candidato no único, no conectable o intento ya realizado.");
-            }
-        }
-    }
-
-    private void confirmGatt() {
-        if (running || gattBusy || gattAttempted || matching!=1 || candidate==null) return;
-        new AlertDialog.Builder(this)
-            .setTitle("Conexión experimental: posible pérdida de MiniMed Go")
-            .setMessage("SOLO con sensor antiguo retirado y aislado físicamente del sensor activo. La conexión puede interrumpir la monitorización. Esta prueba descubre UUID y lee únicamente estado; NO lee glucosa ni autentica. No la ejecutes con el sensor nuevo. ¿Continuar?")
-            .setNegativeButton("Cancelar", (d,w)->{})
-            .setPositiveButton("Esperar anuncio nuevo", (d,w)->connectGattTest())
-            .show();
-    }
-    private void connectGattTest() {
-        if (running || gattBusy || gattAttempted || candidate==null || matching!=1 || connectablePackets==0) return;
-        if (Build.VERSION.SDK_INT>=31 &&
-            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},101);
-            append("Concede el permiso y vuelve a pulsar explorar GATT.");
-            return;
-        }
-        waitingFresh=true;
-        inspect.setEnabled(false); start.setEnabled(false);
-        append("Esperando anuncio nuevo del mismo candidato (90 s máximo).");
-        try {
-            scanner.startScan(null,new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),freshCallback);
-            handler.postDelayed(freshTimeout,90000);
-        } catch(SecurityException | IllegalStateException ex) { append("Error al esperar anuncio: "+ex.getClass().getSimpleName()); cancelFresh(); }
-    }
-    private final ScanCallback freshCallback=new ScanCallback(){
-        @Override public void onScanResult(int type,ScanResult r){ handler.post(()->freshResult(r)); }
-        @Override public void onScanFailed(int code){handler.post(()->{if(waitingFresh){append("Error de escaneo nuevo: "+code);cancelFresh();}});}
-    };
-    private void cancelFresh(){
-        handler.removeCallbacks(freshTimeout);
-        if(waitingFresh){waitingFresh=false;try{scanner.stopScan(freshCallback);}catch(Exception ignored){}}
-        start.setEnabled(!running && !gattBusy);
-        inspect.setEnabled(false);
-    }
-    private void freshResult(ScanResult r){
-        if(!waitingFresh || r.getScanRecord()==null || r.getScanRecord().getServiceUuids()==null) return;
-        boolean match=false;
-        for(android.os.ParcelUuid u:r.getScanRecord().getServiceUuids()) if(UUID.fromString(LIBRE3_SERVICE).equals(u.getUuid())) match=true;
-        if(!match) return;
-        if(!r.getDevice().equals(candidate)){append("Candidato distinto: prueba cancelada.");cancelFresh();return;}
-        if(!r.isConnectable()) return;
-        long age=android.os.SystemClock.elapsedRealtime()-r.getTimestampNanos()/1000000L;
-        if(age<0 || age>2000) return;
-        append("Anuncio nuevo: edad "+age+" ms, RSSI "+r.getRssi()+" dBm.");
-        cancelFresh();
-        candidate=r.getDevice();
-        openGatt();
-    }
-    private void openGatt(){
-        connectionStartMs=android.os.SystemClock.elapsedRealtime();
-        gattAttempted=true;
-        gattBusy=true;
-        inspect.setEnabled(false);
-        start.setEnabled(false);
-        append("Intentando conexión GATT (20 s máximo). Sin emparejar, escribir ni suscribirse. Lectura exclusiva del estado.");
-        handler.postDelayed(gattTimeout,20000);
-        try {
-            activeGatt=candidate.connectGatt(this,false,gattCallback,BluetoothDevice.TRANSPORT_LE);
-            if(activeGatt==null) { append("No se pudo iniciar GATT."); closeGatt(); }
-        } catch (SecurityException | IllegalStateException ex) {
-            append("Error de conexión: "+ex.getClass().getSimpleName());
-            closeGatt();
-        }
-    }
-    private final BluetoothGattCallback gattCallback = new BluetoothGattCallback() {
-        @Override public void onConnectionStateChange(BluetoothGatt g,int status,int state) {
-            handler.post(()->{
-                if(!gattBusy || g!=activeGatt) { try { g.close(); } catch(Exception ignored){} return; }
-                append("Estado GATT: "+state+" código "+status+" tras "+(android.os.SystemClock.elapsedRealtime()-connectionStartMs)+" ms.");
-                if(status!=BluetoothGatt.GATT_SUCCESS || state==BluetoothProfile.STATE_DISCONNECTED) {
-                    append("GATT desconectado. Código "+status); closeGatt();
-                } else if(state==BluetoothProfile.STATE_CONNECTED) {
-                    append("GATT conectado. Solicitando lista de servicios.");
-                    try { if(!g.discoverServices()) { append("No se pudieron descubrir servicios."); closeGatt(); } }
-                    catch(SecurityException ex) { append("Permiso GATT denegado."); closeGatt(); }
-                }
-            });
-        }
-        @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic ch,byte[] value,int status){metadataResult(g,ch,value==null?null:value.clone(),status);}
-        @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic ch,int status){byte[] v=ch.getValue();metadataResult(g,ch,v==null?null:v.clone(),status);}
-        @Override public void onServicesDiscovered(BluetoothGatt g,int status) {
-            runOnUiThread(()->{
-                if(!gattBusy || g!=activeGatt) return;
-                if(status==BluetoothGatt.GATT_SUCCESS) {
-                    int total=0;
-                    java.util.Set<UUID> services=new java.util.HashSet<>();
-                    java.util.Set<UUID> characteristics=new java.util.HashSet<>();
-                    for(BluetoothGattService service:g.getServices()) {
-                        services.add(service.getUuid());
-                        append("SERVICIO "+service.getUuid());
-                        for(BluetoothGattCharacteristic ch:service.getCharacteristics()) {
-                            characteristics.add(ch.getUuid());
-                            append("  CARACTERÍSTICA "+ch.getUuid()+" ["+Libre3GattFingerprint.describe(ch.getUuid())+"] propiedades=0x"+
-                                Integer.toHexString(ch.getProperties()));
-                            for(android.bluetooth.BluetoothGattDescriptor d:ch.getDescriptors()) append("    DESCRIPTOR "+d.getUuid()+" permisos=0x"+Integer.toHexString(d.getPermissions()));
-                            append("    Permisos declarados=0x"+Integer.toHexString(ch.getPermissions()));
-                            total++;
-                        }
-                    }
-                    append("Descubrimiento terminado tras "+(android.os.SystemClock.elapsedRealtime()-connectionStartMs)+" ms. Características: "+total);
-                    append(Libre3GattFingerprint.inspect(services,characteristics).summary());
-                    readMetadata(g); return;
-                } else append("Error descubriendo servicios: "+status);
-                closeGatt();
-            });
-        }
-    };
-    private void readMetadata(BluetoothGatt g){
-        metadataQueue.clear();
-        BluetoothGattService service=g.getService(UUID.fromString(LIBRE3_SERVICE));
-        BluetoothGattCharacteristic ch=service==null?null:service.getCharacteristic(UUID.fromString("08981482-ef89-11e9-81b4-2a2ae2dbcce4"));
-        if(ch==null || (ch.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ)==0){
-            append("Estado no disponible para lectura."); closeGatt(); return;
-        }
-        metadataQueue.add(ch);
-        nextMetadata(g);
-    }
-    private void nextMetadata(BluetoothGatt g){
-        if(!gattBusy || g!=activeGatt) return;
-        BluetoothGattCharacteristic ch=metadataQueue.poll();
-        if(ch==null){append("Lecturas terminadas. Sin autenticación ni escrituras. No interpretar como glucosa.");closeGatt();return;}
-        pendingRead=ch;
-        readStartMs=android.os.SystemClock.elapsedRealtime();
-        append("Solicitando lectura "+ch.getUuid());
-        try{if(!g.readCharacteristic(ch)){append("Lectura no iniciada: "+ch.getUuid());closeGatt();}}
-        catch(SecurityException ex){append("Permiso de lectura denegado.");closeGatt();}
-    }
-    private void metadataResult(BluetoothGatt g,BluetoothGattCharacteristic ch,byte[] value,int status){
-        handler.post(()->{
-            if(!gattBusy || g!=activeGatt) return;
-            if(pendingRead!=ch) return;
-            pendingRead=null;
-            append("Resultado lectura tras "+(android.os.SystemClock.elapsedRealtime()-readStartMs)+" ms; código "+status);
-            String id=ch.getUuid().toString();
-            if(status==0 && value!=null){
-                String v=new String(value,java.nio.charset.StandardCharsets.UTF_8).replaceAll("[^\\p{Print}]","?");
-                // Device name may contain a serial number: do not export its value.
-                append("METADATO "+id+": "+(id.startsWith("00002a00-")?"nombre presente ("+value.length+" bytes)":v.substring(0,Math.min(v.length(),120))));
-                if(id.startsWith("00002a28-") || id.equals("08981482-ef89-11e9-81b4-2a2ae2dbcce4")){
-                    StringBuilder hex=new StringBuilder();
-                    for(int i=0;i<Math.min(value.length,128);i++) hex.append(String.format(java.util.Locale.ROOT,"%02X ",value[i]&255));
-                    append("BINARIO "+id+" longitud="+value.length+" hex="+hex+(value.length>128?" (truncado)":""));
-                }
-            }else { append("METADATO "+id+" error "+status); closeGatt(); return; }
-            nextMetadata(g);
+        scroll.addView(report);
+        layout.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        setContentView(layout);
+        scanButton.setOnClickListener(v -> beginScan());
+        demoButton.setOnClickListener(v -> beginDemo());
+        cancelButton.setOnClickListener(v -> finishRun("Cancelado por la usuaria", false));
+        shareButton.setOnClickListener(v -> {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, "Instinct Go v7 · informe anónimo");
+            send.putExtra(Intent.EXTRA_TEXT, report.getText().toString());
+            startActivity(Intent.createChooser(send, "Compartir informe"));
         });
-    }
-    private void closeGatt() {
-        metadataQueue.clear(); pendingRead=null;
-        handler.removeCallbacks(gattTimeout);
-        gattBusy=false;
-        BluetoothGatt old=activeGatt;
-        activeGatt=null;
-        if(old!=null) {
-            try { old.disconnect(); } catch(Exception ignored){}
-            try { old.close(); } catch(Exception ignored){}
-        }
-        if(start!=null) start.setEnabled(!running);
-        if(inspect!=null) inspect.setEnabled(false); // one-shot, no repeat connections
-    }
-    private void shareReport() {
-        Intent send=new Intent(Intent.ACTION_SEND);
-        send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT,"Instinct Go BLE/GATT (sin identificadores)");
-        send.putExtra(Intent.EXTRA_TEXT,output.getText().toString());
-        startActivity(Intent.createChooser(send,"Compartir informe"));
+        updateButtons();
     }
 
-    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grants) {
-        super.onRequestPermissionsResult(requestCode, permissions, grants);
-        if (requestCode == REQ_SCAN) {
-            if (grants.length>0 && grants[0]==PackageManager.PERMISSION_GRANTED) begin();
-            else output.setText("Permiso de escaneo denegado.");
+    private long now() { return SystemClock.elapsedRealtime(); }
+    private boolean busy() { return scanning || demo; }
+    private void updateButtons() {
+        scanButton.setEnabled(!busy());
+        demoButton.setEnabled(!busy());
+        cancelButton.setEnabled(busy());
+        shareButton.setEnabled(!busy());
+        if (busy()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+    private void log(String message) { report.append("\n" + message); }
+
+    private void beginScan() {
+        if (busy()) return;
+        String permission = Build.VERSION.SDK_INT >= 31 ?
+                Manifest.permission.BLUETOOTH_SCAN : Manifest.permission.ACCESS_FINE_LOCATION;
+        if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{permission}, REQUEST_SCAN);
+            return;
+        }
+        try {
+            BluetoothManager manager = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+            BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+            scanner = adapter == null ? null : adapter.getBluetoothLeScanner();
+            if (scanner == null) {
+                countdown.setText("Bluetooth no disponible");
+                summary.setText("Activa Bluetooth en el Samsung y vuelve a escanear.");
+                return;
+            }
+        } catch (SecurityException | IllegalStateException ex) {
+            countdown.setText("Bluetooth no disponible");
+            summary.setText("No se pudo acceder al escáner. Revisa permisos y Bluetooth.");
+            return;
+        }
+        devices.clear(); candidates.clear(); advertisements = compatibleAds = 0;
+        report.setText("Instinct Go v7 · ESCANEO REAL PASIVO · 90 s");
+        final long token = ++generation;
+        clock.start("Escaneando", now(), SCAN_MS);
+        scanning = true;
+        activeCallback = new ScanCallback() {
+            @Override public void onScanResult(int type, ScanResult result) {
+                handler.post(() -> consume(token, result));
+            }
+            @Override public void onBatchScanResults(java.util.List<ScanResult> results) {
+                handler.post(() -> {
+                    for (ScanResult r : results) consume(token, r);
+                });
+            }
+            @Override public void onScanFailed(int code) {
+                handler.post(() -> {
+                    if (scanning && token == generation)
+                        finishRun("Error Android BLE " + code, false);
+                });
+            }
+        };
+        try {
+            scanner.startScan(null, new ScanSettings.Builder()
+                    .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), activeCallback);
+            updateButtons();
+            tick();
+        } catch (SecurityException | IllegalStateException ex) {
+            finishRun("No se pudo iniciar: " + ex.getClass().getSimpleName(), false);
         }
     }
-    @Override protected void onPause() { super.onPause(); cancelFresh(); stopScan(); closeGatt(); }
-    @Override public void onBackPressed() { cancelFresh(); closeGatt(); super.onBackPressed(); }
-    @Override protected void onDestroy() { cancelFresh(); stopScan(); closeGatt(); super.onDestroy(); }
+
+    private void consume(long token, ScanResult result) {
+        if (!scanning || generation != token || clock.expired(now()) ||
+                result == null || result.getScanRecord() == null) return;
+        advertisements++;
+        BluetoothDevice device = result.getDevice();
+        devices.add(device); // Only held in memory during the scan; never exported.
+        if (result.getScanRecord().getServiceUuids() == null) return;
+        boolean compatible = false;
+        for (android.os.ParcelUuid uuid : result.getScanRecord().getServiceUuids()) {
+            if (REFERENCE_SERVICE.equals(uuid.getUuid())) { compatible = true; break; }
+        }
+        if (!compatible) return;
+        compatibleAds++;
+        CandidateStats stats = candidates.get(device);
+        if (stats == null) {
+            stats = new CandidateStats();
+            candidates.put(device, stats);
+        }
+        stats.add(result);
+    }
+
+    private void tick() {
+        handler.removeCallbacks(tick);
+        if (!busy()) return;
+        long t = now();
+        if (demo) {
+            advanceDemo(t);
+            if (!demo) return;
+        } else if (clock.expired(t)) {
+            finishRun("Escaneo completo", true);
+            return;
+        }
+        countdown.setText(clock.phase() + " · quedan " + clock.remainingSeconds(t) + " s"
+                + (demo ? " (SIMULACIÓN)" : ""));
+        summary.setText(scanning
+                ? devices.size() + " dispositivos · " + advertisements + " anuncios\n"
+                    + candidates.size() + " candidatos · " + compatibleAds + " anuncios compatibles"
+                : "Ensayo abreviado. Ningún dispositivo está conectado.");
+        // Check the deadline with a monotonic clock even if callbacks are delayed.
+        handler.postDelayed(tick, Math.min(250, Math.max(1, clock.remainingMs(t))));
+    }
+
+    private void beginDemo() {
+        if (busy()) return;
+        ++generation;
+        demo = true; demoStage = 0;
+        demoStageStarted = now();
+        report.setText("SIMULACIÓN ABREVIADA · SIN BLUETOOTH · SIN DATOS REALES");
+        clock.start("Escaneo simulado", demoStageStarted, 5000);
+        updateButtons();
+        tick();
+    }
+
+    private void advanceDemo(long t) {
+        if (demoStage == 0 && clock.expired(t)) {
+            log("Escaneo simulado: " + clock.elapsedMs(t) + " ms");
+            clock.stop(); demoStage = 1; demoStageStarted = t;
+            clock.start("Esperando anuncio simulado", t, 5000);
+        } else if (demoStage == 1 && clock.expired(t)) {
+            log("Espera simulada: " + clock.elapsedMs(t) + " ms");
+            clock.stop(); demoStage = 2; demoStageStarted = t;
+            clock.start("Conectando (simulado)", t, 8000);
+        } else if (demoStage >= 2 && clock.expired(t)) {
+            log("Presupuesto GATT simulado total: " + clock.elapsedMs(t) + " ms");
+            finishRun("Simulación completada; ninguna conexión", true);
+        } else if (demoStage == 2 && clock.elapsedMs(t) >= 2000) {
+            log("Conexión simulada: " + clock.phaseElapsedMs(t) + " ms");
+            if (clock.advance("Descubriendo servicios (simulado)", t)) demoStage = 3;
+        } else if (demoStage == 3 && clock.elapsedMs(t) >= 4000) {
+            log("Descubrimiento simulado: " + clock.phaseElapsedMs(t) + " ms");
+            if (clock.advance("Esperando respuesta (simulada)", t)) demoStage = 4;
+        }
+    }
+
+    private void finishRun(String reason, boolean complete) {
+        if (!busy()) return;
+        boolean wasScan = scanning;
+        long duration = clock.elapsedMs(now());
+        scanning = demo = false;
+        ++generation;
+        handler.removeCallbacks(tick);
+        clock.stop();
+        ScanCallback callback = activeCallback;
+        activeCallback = null;
+        if (callback != null && scanner != null) {
+            try { scanner.stopScan(callback); }
+            catch (RuntimeException ex) { log("No se pudo confirmar parada BLE: " + ex.getClass().getSimpleName()); }
+        }
+        scanner = null;
+        log(reason + " · duración fase final: " + duration + " ms.");
+        if (wasScan) {
+            log("Dispositivos observados: " + devices.size());
+            log("Anuncios totales: " + advertisements);
+            log("Candidatos compatibles: " + candidates.size());
+            log("Anuncios compatibles: " + compatibleAds);
+            int i = 0;
+            for (CandidateStats c : candidates.values()) log("Candidato " + (++i) + ": " + c.describe());
+            if (!complete) log("Resultado parcial; no inferir ausencia de sensor.");
+            else if (advertisements == 0) log("No se recibieron anuncios. Revisar entorno, permisos o Bluetooth.");
+            else if (candidates.isEmpty()) log("BLE recibió anuncios, pero ninguno contenía el UUID de referencia. No prueba que el sensor esté apagado.");
+            else log("Coincidencia de UUID, no identificación inequívoca.");
+            log("Sin conexión GATT, sin MAC ni números de serie, sin lectura de glucosa.");
+            summary.setText(devices.size() + " dispositivos · " + advertisements + " anuncios\n"
+                    + candidates.size() + " candidatos · " + compatibleAds + " anuncios compatibles");
+            devices.clear(); candidates.clear();
+        } else {
+            log("Resultado sintético. No se obtuvo ningún dato de sensor.");
+            summary.setText("Simulación finalizada. No se utilizó Bluetooth.");
+        }
+        countdown.setText(reason);
+        updateButtons();
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(code, permissions, grants);
+        if (code != REQUEST_SCAN) return;
+        if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) beginScan();
+        else {
+            countdown.setText("Permiso denegado");
+            summary.setText("Sin permiso no se inicia el escaneo.");
+        }
+    }
+
+    @Override protected void onPause() {
+        finishRun("Cancelado al salir de la aplicación", false);
+        super.onPause();
+    }
+    @Override protected void onDestroy() {
+        finishRun("Cancelado al cerrar", false);
+        handler.removeCallbacks(tick);
+        super.onDestroy();
+    }
 }
