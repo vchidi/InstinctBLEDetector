@@ -1,0 +1,47 @@
+name: V7 passive safety and countdown checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [experiment/v7-countdown]
+    paths:
+      - 'passiveprobe/**'
+      - '.github/workflows/v7-checks.yml'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check passive-only activity and manifest
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          path = Path("passiveprobe/src/main")
+          activity = (path / "java/com/lucyago/instinctpassive/MainActivity.java").read_text()
+          for forbidden in ("connectGatt(", "readCharacteristic(", "writeCharacteristic(", "createBond(", "NfcAdapter", "setCharacteristicNotification("):
+              assert forbidden not in activity, forbidden
+          ns = "{http://schemas.android.com/apk/res/android}"
+          manifest = ET.parse(path / "AndroidManifest.xml")
+          permissions = {el.get(ns + "name") for el in manifest.findall("uses-permission")}
+          assert permissions == {"android.permission.BLUETOOTH", "android.permission.BLUETOOTH_ADMIN", "android.permission.ACCESS_FINE_LOCATION", "android.permission.BLUETOOTH_SCAN"}
+          print("Passive checks OK")
+          PY
+      - name: Compile and run countdown and existing offline tests
+        run: |
+          dir=passiveprobe/src/main/java/com/lucyago/instinctpassive
+          mkdir -p /tmp/instinct-v7-tests
+          javac -d /tmp/instinct-v7-tests \
+            "$dir/PhaseClock.java" "$dir/PhaseClockSelfTest.java" \
+            "$dir/GlucoseFrameAssembler.java" "$dir/GlucosePipeline.java" "$dir/OfflineFrameSelfTest.java" \
+            "$dir/SessionGate.java" "$dir/OfflineGlucoseTransport.java" "$dir/OfflineTransportSelfTest.java" \
+            "$dir/GlucoseReading.java" "$dir/AuthenticatedGlucoseDecoder.java" "$dir/InstinctGoDecoder.java" \
+            "$dir/GlucoseReadingValidator.java" "$dir/OfflineGlucosePipeline.java" "$dir/OfflineDecoderSelfTest.java" \
+            "$dir/Libre3GattFingerprint.java" "$dir/GattFingerprintSelfTest.java" \
+            "$dir/VerifiedSessionGlucosePath.java" "$dir/VerifiedSessionGlucosePathSelfTest.java"
+          for test in PhaseClockSelfTest OfflineFrameSelfTest OfflineTransportSelfTest OfflineDecoderSelfTest GattFingerprintSelfTest VerifiedSessionGlucosePathSelfTest; do
+            java -cp /tmp/instinct-v7-tests com.lucyago.instinctpassive."$test"
+          done
