@@ -2,7 +2,7 @@ name: Instinct BLE Passive (Android phone)
 on:
   workflow_dispatch:
   push:
-    branches: [experiment/passive-ble-only, experiment/pre-replacement-gatt]
+    branches: [experiment/passive-ble-only, experiment/pre-replacement-gatt, experiment/v7-countdown]
     paths:
       - 'passiveprobe/**'
       - 'settings.gradle'
@@ -26,5 +26,5 @@ jobs:
       - run: gradle --no-daemon :passiveprobe:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: InstinctBLEPassive-phone-apk
+          name: InstinctBLEPassive-v7-phone-apk
           path: passiveprobe/build/outputs/apk/debug/passiveprobe-debug.apk
