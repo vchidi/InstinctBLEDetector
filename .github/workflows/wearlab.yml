@@ -1,0 +1,50 @@
+name: Instinct Wear OS v8 laboratory
+on:
+  workflow_dispatch:
+  push:
+    branches: [experiment/v8-wear-lab]
+    paths:
+      - 'wearlab/**'
+      - 'settings.gradle'
+      - '.github/workflows/wearlab.yml'
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Synthetic transport tests
+        run: |
+          mkdir -p /tmp/lab
+          src=wearlab/src/main/java/com/lucyago/instinctwearlab
+          javac -d /tmp/lab "$src/LabFlow.java" "$src/LabFlowSelfTest.java"
+          java -cp /tmp/lab com.lucyago.instinctwearlab.LabFlowSelfTest
+      - name: Check synthetic-only module
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          root = Path('wearlab/src/main')
+          manifest = ET.parse(root / 'AndroidManifest.xml')
+          assert not manifest.findall('uses-permission')
+          for path in root.rglob('*.java'):
+              c = path.read_text()
+              for forbidden in ('android.bluetooth', 'android.nfc', 'java.net.', 'connectGatt(', 'readCharacteristic(', 'writeCharacteristic(', 'android.permission.INTERNET'):
+                  assert forbidden not in c, (str(path), forbidden)
+          print('Lab source and manifest checks OK')
+          PY
+      - name: Install Android SDK 35
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle --no-daemon :wearlab:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InstinctWearLab-v8-watch-apk
+          path: wearlab/build/outputs/apk/debug/wearlab-debug.apk
