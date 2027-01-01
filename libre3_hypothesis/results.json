@@ -1,0 +1,127 @@
+{
+  "mode": "SIMULATION_ONLY_NO_REAL_GLUCOSE",
+  "summary": {
+    "watch_stale_minutes": 58,
+    "caregiver_stale_minutes": 176,
+    "max_queued": 121,
+    "history_recovered": 12,
+    "ack_loss_injected": 1,
+    "virtual_minutes": 1440,
+    "live_expected": 1440,
+    "live_received": 1380,
+    "unique_watch_records": 1392,
+    "unique_caregiver_records": 1392,
+    "unrecoverable_minute_slots": 48,
+    "watch_duplicates": 12,
+    "caregiver_duplicates": 1,
+    "queue_remaining": 0,
+    "history_slots_capacity": 4320,
+    "rejected_records": 0
+  },
+  "timeline": [
+    {
+      "minute": 359,
+      "bluetooth": true,
+      "internet": true,
+      "watch_state": "FRESH_SYNTHETIC",
+      "caregiver_state": "FRESH_SYNTHETIC",
+      "queue": 0
+    },
+    {
+      "minute": 360,
+      "bluetooth": false,
+      "internet": true,
+      "watch_state": "FRESH_SYNTHETIC",
+      "caregiver_state": "FRESH_SYNTHETIC",
+      "queue": 0
+    },
+    {
+      "minute": 362,
+      "bluetooth": false,
+      "internet": true,
+      "watch_state": "STALE",
+      "caregiver_state": "STALE",
+      "queue": 0
+    },
+    {
+      "minute": 419,
+      "bluetooth": false,
+      "internet": true,
+      "watch_state": "STALE",
+      "caregiver_state": "STALE",
+      "queue": 0
+    },
+    {
+      "minute": 420,
+      "bluetooth": true,
+      "internet": true,
+      "watch_state": "FRESH_SYNTHETIC",
+      "caregiver_state": "FRESH_SYNTHETIC",
+      "queue": 0
+    },
+    {
+      "minute": 799,
+      "bluetooth": true,
+      "internet": true,
+      "watch_state": "FRESH_SYNTHETIC",
+      "caregiver_state": "FRESH_SYNTHETIC",
+      "queue": 0
+    },
+    {
+      "minute": 800,
+      "bluetooth": true,
+      "internet": false,
+      "watch_state": "FRESH_SYNTHETIC",
+      "caregiver_state": "FRESH_SYNTHETIC",
+      "queue": 1
+    },
+    {
+      "minute": 802,
+      "bluetooth": true,
+      "internet": false,
+      "watch_state": "FRESH_SYNTHETIC",
+      "caregiver_state": "STALE",
+      "queue": 3
+    },
+    {
+      "minute": 919,
+      "bluetooth": true,
+      "internet": false,
+      "watch_state": "FRESH_SYNTHETIC",
+      "caregiver_state": "STALE",
+      "queue": 120
+    },
+    {
+      "minute": 920,
+      "bluetooth": true,
+      "internet": true,
+      "watch_state": "FRESH_SYNTHETIC",
+      "caregiver_state": "FRESH_SYNTHETIC",
+      "queue": 0
+    },
+    {
+      "minute": 1000,
+      "bluetooth": true,
+      "internet": true,
+      "watch_state": "FRESH_SYNTHETIC",
+      "caregiver_state": "FRESH_SYNTHETIC",
+      "queue": 1
+    },
+    {
+      "minute": 1001,
+      "bluetooth": true,
+      "internet": true,
+      "watch_state": "FRESH_SYNTHETIC",
+      "caregiver_state": "FRESH_SYNTHETIC",
+      "queue": 0
+    },
+    {
+      "minute": 1440,
+      "bluetooth": true,
+      "internet": true,
+      "watch_state": "FRESH_SYNTHETIC",
+      "caregiver_state": "FRESH_SYNTHETIC",
+      "queue": 0
+    }
+  ]
+}
