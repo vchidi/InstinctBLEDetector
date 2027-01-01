@@ -1,0 +1,55 @@
+name: Instinct Wear v9 radio laboratory
+on:
+  workflow_dispatch:
+  push:
+    branches: [experiment/v9-wear-radio]
+    paths:
+      - 'radiolab/**'
+      - 'settings.gradle'
+      - '.github/workflows/radiolab.yml'
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Radio timing and filtering tests
+        run: |
+          mkdir -p /tmp/radio
+          src=radiolab/src/main/java/com/lucyago/instinctradiolab
+          javac -d /tmp/radio "$src/RadioWindow.java" "$src/RadioWindowSelfTest.java"
+          java -cp /tmp/radio com.lucyago.instinctradiolab.RadioWindowSelfTest
+      - name: Enforce radio laboratory boundary
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          root = Path('radiolab/src/main')
+          manifest = ET.parse(root / 'AndroidManifest.xml')
+          ns = '{http://schemas.android.com/apk/res/android}'
+          permissions = {n.attrib[ns+'name'] for n in manifest.findall('uses-permission')}
+          assert permissions == {'android.permission.BLUETOOTH','android.permission.BLUETOOTH_ADMIN','android.permission.ACCESS_FINE_LOCATION','android.permission.BLUETOOTH_SCAN','android.permission.BLUETOOTH_ADVERTISE'}
+          for file in root.rglob('*.java'):
+              c = file.read_text()
+              for forbidden in ('connectGatt(', 'BluetoothGatt', 'createBond(', 'removeBond(', 'getAddress(', 'getDevice(', 'android.nfc', 'java.net.', 'getManufacturerSpecificData(', 'getServiceData(', 'setConnectable(true)', 'startDiscovery('):
+                  assert forbidden not in c, (str(file), forbidden)
+          src=(root/'java/com/lucyago/instinctradiolab/RadioActivity.java').read_text()
+          for required in ('setServiceUuid(LAB)', 'getServiceUuids().contains(LAB)', 'setConnectable(false)', 'setTimeout(120000)', 'addServiceUuid(LAB)', 'stopScan(oldScan)', 'stopAdvertising(oldAdv)'):
+              assert required in src, required
+          print('Lab constraints checked')
+          PY
+      - name: Install Android SDK 35
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle --no-daemon :radiolab:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InstinctRadioLab-v9-phone-and-watch-apk
+          path: radiolab/build/outputs/apk/debug/radiolab-debug.apk
