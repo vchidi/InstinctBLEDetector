@@ -55,3 +55,12 @@ Normal iOS Help > Diagnostic Logs screen documents separate manual upload to the
 The in-app User Guides and Resources menu includes a separate System Technical Guide, as well as guides for Instinct Go, Simplera and InPen. The previously located Spanish catalogue's June 2026 technical guide entry (M062591C007DOC1_A_FINAL_WEB.pdf, MAPS ID 531331-017, created 2026-03-24, 148 pages) was retrieved and reviewed at https://www.medtronic.com/content/dam/emanuals/diabetes/M062591C007DOC1_A_FINAL_WEB.pdf . It covers Simplera, not Instinct Go. The BLE 4.2 and security descriptions in that guide cannot be attributed to Instinct Go. The exact newer guide linked by the installed app is still needed if it differs; request only its public URL or public PDF. Even the newer guide may not disclose the receiver integration/protocol.
 
 No change to the direct watch receiver gate or clinical system.
+
+
+## In-app system technical guide verified — 2027-01-01
+
+The in-app Spanish technical PDF supplied by the user is byte-identical to the public June catalogue copy above (SHA-256 d4ba513725038da3d567db7440465eba25b84467d075a8628da5bbc0aae3277c). The guide describes only Simplera as its sensor and cannot establish Instinct Go protocol details. No further copy requested; this evidence gap is now resolved as a negative result.
+
+Corroboration, limited to US product: FDA K253512 (https://www.accessdata.fda.gov/cdrh_docs/reviews/K253512.pdf) describes the US MiniMed Go app obtaining glucose directly from supported CGMs rather than from the cloud, with Wi-Fi used by the optional Android App Manager to transfer data to CareLink. US FDA listing for K233537 lists Libre 2, Libre 3 and Instinct together: https://www.accessdata.fda.gov/scrIpts/cdrh/cfdocs/cfRL/rl.cfm?lid=920999&lpcd=QLG . Neither source establishes EU Instinct Go model 78954-01 receiver enrollment, interoperability with Juggluco, use of identical authentication, or safe autonomous reception.
+
+Stop requesting further copies of the same manuals. Preserve the active clinical system; no new sensor or build is justified without a documented new receiver integration path. No verified glucose measurements have been obtained directly.
