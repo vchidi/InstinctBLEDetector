@@ -1,0 +1,35 @@
+name: v12 Juggluco Bridge LAB
+on:
+  push:
+    branches: [experiment/v12-juggluco-bridge]
+    paths:
+      - 'juggluco_bridge_lab/**'
+      - '.github/workflows/v12-bridge.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test Java gate
+        working-directory: juggluco_bridge_lab
+        run: |
+          mkdir -p test-classes
+          javac -d test-classes app/src/main/java/com/lucyago/jugglucobridgelab/BridgeGate.java tests/BridgeGateTest.java
+          java -cp test-classes com.lucyago.jugglucobridgelab.BridgeGateTest
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build lab APK
+        working-directory: juggluco_bridge_lab
+        run: gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v12-juggluco-bridge-lab
+          path: juggluco_bridge_lab/app/build/outputs/apk/debug/app-debug.apk
