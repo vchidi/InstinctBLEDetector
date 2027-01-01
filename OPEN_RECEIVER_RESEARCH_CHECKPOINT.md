@@ -33,3 +33,16 @@ Source: MiniMed Go App User Guide, M084046C002DOC1_A_FINAL_WEB.pdf (MAPS ID 5311
 | Manual entry of carbohydrates, smart pen records of insulin | 187–189 | Treat these as separate data sources, not assumed sensor characteristics. |
 
 **Next evidence checkpoint:** obtain the actual app version and, if visible in ordinary Help/About, the open-source software/licence notices from the clinical app without changing configuration, disconnecting, signing out, or accessing any secrets. An informational screenshot of the licence names is sufficient initially; redact any medical information, account or device identifiers. If notices do not identify a documented integration route, the direct receiver remains blocked on exact-model authorized protocol/availability. A new sensor alone does not solve this gating condition. The tested scanner remains a diagnostic only; no new APK or verified glucose values in this update.
+
+
+## Installed app evidence — 2027-01-01
+
+Read-only review of the normal iOS Help screens, without configuration changes:
+
+- Product information: MiniMed Go 1.3.0 (build 331). Public App Store listing for the international/Spanish app is ID 6755320926: https://apps.apple.com/es/app/aplicaci%C3%B3n-minimed-go/id6755320926 . The international version history associates 1.3.0 with 21 October and documents Instinct Go support and general connectivity/reliability improvements: https://apps.apple.com/si/app/minimed-go-app/id6755320926?platform=watch . No inference about specific protocol changes.
+- Attribution screen contains trademark notices for Bluetooth, Wi-Fi, Apple/iOS, Google/Android and Abbott. It does not expose a software dependency list or source code. The notices seen are insufficient to establish the existence or absence of any particular library.
+- Bluetooth help page states that the official app expects Bluetooth and internet connectivity (mobile data or Wi-Fi). This is a general operating requirement, not proof of an internet-mediated sensor authentication step or of any particular credential storage location.
+- About Apple Watch screen documents availability of the companion app for watchOS 10 or later; the screen does not indicate direct sensor pairing. MiniMed's published user guidance explicitly requires the watch to be within range of its mobile device for glucose/alerts and describes the mirror setting: https://resources.cloud.medtronic-diabetes.com/sites/prd/files/documents/2026-05/anvandarhandbok_minimed_go_app.pdf#page=19 ; https://www.minimed.com/en-us/important-safety-information . These documents do not demonstrate an independent receiver.
+- The Help menu also has Diagnostic Logs and User Guides and Resources. Do not generate/upload diagnostic bundles or collect credentials, raw health records, account identifiers or device serials. If useful, inspect only the visible menu labels and publicly documented guide links.
+
+**Decision:** the version and normal Help screens have now been reviewed. The source-code attribution route did not yield dependencies, and the official Apple Watch app does not meet the standalone requirement. The direct Wear OS receiver remains blocked on documented exact-model authorization/receiver availability. No new APK or verified glucose measurement. No personal identifiers or original screenshots added to repository.
