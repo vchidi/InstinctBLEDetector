@@ -1,0 +1,86 @@
+{
+  "mode": "SYNTHETIC_ONLY_NO_REAL_RECEIVER",
+  "virtual_minutes": 1440,
+  "internet_outage_minutes": 360,
+  "database_reopens": 4,
+  "max_pending": 362,
+  "backlog_cleared_virtual_minute": 846,
+  "recovery_virtual_minutes_after_link": 6,
+  "watch_unique": 1440,
+  "caregiver_unique": 1440,
+  "exact_record_equality": true,
+  "pending_end": 0,
+  "peer_retries_detected": 1,
+  "timeline": [
+    {
+      "minute": 479,
+      "internet": true,
+      "pending": 0,
+      "watch": "FRESH_SYNTHETIC",
+      "caregiver": "FRESH_SYNTHETIC"
+    },
+    {
+      "minute": 480,
+      "internet": false,
+      "pending": 1,
+      "watch": "FRESH_SYNTHETIC",
+      "caregiver": "FRESH_SYNTHETIC"
+    },
+    {
+      "minute": 600,
+      "internet": false,
+      "pending": 121,
+      "watch": "FRESH_SYNTHETIC",
+      "caregiver": "STALE"
+    },
+    {
+      "minute": 720,
+      "internet": false,
+      "pending": 241,
+      "watch": "FRESH_SYNTHETIC",
+      "caregiver": "STALE"
+    },
+    {
+      "minute": 839,
+      "internet": false,
+      "pending": 360,
+      "watch": "FRESH_SYNTHETIC",
+      "caregiver": "STALE"
+    },
+    {
+      "minute": 840,
+      "internet": true,
+      "pending": 361,
+      "watch": "FRESH_SYNTHETIC",
+      "caregiver": "STALE"
+    },
+    {
+      "minute": 841,
+      "internet": true,
+      "pending": 298,
+      "watch": "FRESH_SYNTHETIC",
+      "caregiver": "STALE"
+    },
+    {
+      "minute": 846,
+      "internet": true,
+      "pending": 0,
+      "watch": "FRESH_SYNTHETIC",
+      "caregiver": "FRESH_SYNTHETIC"
+    },
+    {
+      "minute": 847,
+      "internet": true,
+      "pending": 0,
+      "watch": "FRESH_SYNTHETIC",
+      "caregiver": "FRESH_SYNTHETIC"
+    },
+    {
+      "minute": 1440,
+      "internet": true,
+      "pending": 0,
+      "watch": "FRESH_SYNTHETIC",
+      "caregiver": "FRESH_SYNTHETIC"
+    }
+  ]
+}
