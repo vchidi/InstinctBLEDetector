@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.lucyago.jugglucobridgelab'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.lucyago.jugglucobridgelab'
+        minSdk 30
+        targetSdk 35
+        versionCode 12
+        versionName '12.0-lab'
+    }
+}
