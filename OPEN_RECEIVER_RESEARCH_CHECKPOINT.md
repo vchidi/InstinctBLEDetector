@@ -17,3 +17,19 @@ The linked Abbott EU Data Act notice lists several FreeStyle sensor models but n
 ## Decision
 
 Pause repeated searches unless new evidence becomes available. Highest-value pending evidence: the exact public EU Instinct Go product insert and support document, or a legitimate supported receiver integration/demo. No additional detection APK, synthetic transport demonstration, clinical receiver manipulation, cloud endpoint calls, or contacts. The architecture and current gating are unchanged; no real glucose measurement or model-specific authorization implementation has been achieved. Use a documented compatible isolated test pathway only if available, then independently validate time, units, provenance and quality.
+
+
+## Update — October 2026 app IFU located (2027-01-01)
+
+Source: MiniMed Go App User Guide, M084046C002DOC1_A_FINAL_WEB.pdf (MAPS ID 531195-088), listed by the Spanish official patient manual catalogue as “IFU Simplera Instinct Go OUS BUN 1”, model MMT-8600, publication date 2026-10-15. https://www.medtronic.com/content/dam/emanuals/diabetes/M084046C002DOC1_A_FINAL_WEB.pdf . Verified by opening the catalogue entry, exporting the public PDF and reading the English and Spanish editions. The Abbott sensor manuals supplied by the user have now been reviewed separately in EU_INSTINCT_GO_MANUAL_COMPARISON.md.
+
+| Evidence | Printed Spanish pages | Technical implication / limit |
+|---|---:|---|
+| Instinct Go requires InPen already paired to enable CGM in MiniMed Go; missing InPen disables option to pair next Instinct Go | 163, 201 | Documented application prerequisite, not evidence that pen credentials participate in sensor cryptography or that this restriction applies to the sensor firmware itself. |
+| App protects data with encryption, integrity checks and authentication, communicates with devices by BLE/NFC and with MiniMed via mobile data/Wi-Fi | 161–162 | Supports distinct local and network paths, not a description of enrollment protocol or keys or specific server dependence. |
+| Uninstalling app removes local stored health/personal data; app communicates with paired devices only | 162, 171 | Local data exists, but neither storage of credentials nor ability to export or transfer them is established. Do not uninstall, unpair or alter the clinical device. |
+| Documented CareLink synchronization uses Internet and can be disabled | 198 | Establishes report upload path; does not establish offline enrollment, ongoing offline usage requirements, or direct watch support. |
+| Open-source notices and applicable source/object code available from the app | 202 | Read-only examination of the published notices is the next legitimate evidence source, not a promise to expose proprietary receiver code or keys. |
+| Manual entry of carbohydrates, smart pen records of insulin | 187–189 | Treat these as separate data sources, not assumed sensor characteristics. |
+
+**Next evidence checkpoint:** obtain the actual app version and, if visible in ordinary Help/About, the open-source software/licence notices from the clinical app without changing configuration, disconnecting, signing out, or accessing any secrets. An informational screenshot of the licence names is sufficient initially; redact any medical information, account or device identifiers. If notices do not identify a documented integration route, the direct receiver remains blocked on exact-model authorized protocol/availability. A new sensor alone does not solve this gating condition. The tested scanner remains a diagnostic only; no new APK or verified glucose values in this update.
