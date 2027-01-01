@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.lucyago.instinctwatchscan'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.lucyago.instinctwatchscan'
+        minSdk 30
+        targetSdk 35
+        versionCode 10
+        versionName '10.0-watch-scan'
+    }
+}

@@ -1,0 +1,14 @@
+# Instinct Go — v10, escaneo directo desde Wear OS
+
+1 enero 2027. Se prioriza la ruta sensor → reloj, sin Android intermediario, sin baliza.
+Se mantiene v9 separada para diagnóstico genérico de radio si fuese necesaria más adelante.
+
+V10 adapta la observación de anuncios v7 a un APK exclusivo para Wear OS. Ventana de 90 s con contador monotónico, cancelación, contador total de anuncios y contador que coincide con el UUID de referencia de las pruebas previas. Guarda únicamente agregados en memoria; no guarda ni muestra identificadores, direcciones, bytes ni datos de salud. No hay emisión programada, emparejamiento, conexiones GATT, NFC, lectura de características o acceso a internet. Android controla el modo subyacente del escaneo BLE: no se afirma que la radio sea puramente receptora a nivel de enlace. El escaneo se cancela al salir y no empieza automáticamente.
+
+## Prueba propuesta
+Instalar únicamente el APK del reloj (puede hacer falta el Android o un PC para instalarlo, no para el funcionamiento de la prueba). Usarlo junto a un sensor retirado y separado de los sensores activos, o equipo de ensayo autorizado, y confirmar el aviso. Mantener el sistema MiniMed Go y su monitorización habituales. Pulsar ESCANEAR y conceder permiso si se solicita; pulsar de nuevo tras concederlo. Esperar a que termine, fotografiar los resultados. No desconectar, desactivar ni reconfigurar ningún receptor clínico.
+
+La cifra "Anuncian conexión" cuenta anuncios con el indicador de conectabilidad BLE; no representa conexiones ni prueba disponibilidad de datos. El UUID es una pista estructural, no una identidad única. El mayor intervalo conjunto entre anuncios compatibles es una estadística de callbacks, no una medida clínica o de un único dispositivo. Si hay anuncios totales pero cero coincidencias no se puede inferir que el sensor esté apagado (por ejemplo, puede no anunciar el UUID o el sistema puede filtrar el anuncio). Si todos son cero, revisar entorno o permisos sin modificar el receptor oficial. La prueba aún no se ha validado en el reloj físico.
+
+## Límite del proyecto
+El siguiente hito es encontrar una interfaz autorizada para recibir los datos reales del modelo exacto. MiniMed documenta vinculación y controles propietarios de integridad: https://www.minimed.com/content/dam/documents/en-us/MiniMed-Go-System-Technical-Guide.pdf#page=7 . Abbott lista Instinct Go con MiniMed Go, no como Libre 3: https://www.diabetescare.abbott/partnerships/integrations/sp-sp.html . Antes de conexión real se requieren interfaz legítima, equipo de laboratorio separado, validación de datos y seguridad. No realizar toma de control sobre sensores en uso ni sustituir el sistema clínico habitual. Juggluco sigue siendo una referencia de arquitectura independiente, no una prueba de compatibilidad.

@@ -1,0 +1,55 @@
+name: Instinct Wear v10 direct advertisement observation
+on:
+  workflow_dispatch:
+  push:
+    branches: [experiment/v10-watch-scan]
+    paths:
+      - 'watchscan/**'
+      - 'settings.gradle'
+      - '.github/workflows/watchscan.yml'
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test timing and anonymous aggregates
+        run: |
+          mkdir -p /tmp/watchscan
+          src=watchscan/src/main/java/com/lucyago/instinctwatchscan
+          javac -d /tmp/watchscan "$src/ScanWindow.java" "$src/ScanWindowSelfTest.java"
+          java -cp /tmp/watchscan com.lucyago.instinctwatchscan.ScanWindowSelfTest
+      - name: Check observation-only design
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          root = Path('watchscan/src/main')
+          manifest = ET.parse(root / 'AndroidManifest.xml')
+          ns = '{http://schemas.android.com/apk/res/android}'
+          permissions = {n.attrib[ns+'name'] for n in manifest.findall('uses-permission')}
+          assert permissions == {'android.permission.BLUETOOTH','android.permission.BLUETOOTH_ADMIN','android.permission.ACCESS_FINE_LOCATION','android.permission.BLUETOOTH_SCAN'}
+          for file in root.rglob('*.java'):
+              c = file.read_text()
+              for forbidden in ('connectGatt(', 'BluetoothGatt', 'createBond(', 'removeBond(', 'getAddress(', 'getDevice(', 'android.nfc', 'java.net.', 'getManufacturerSpecificData(', 'getServiceData(', 'startAdvertising(', 'startDiscovery(', 'getBytes(', 'getDeviceName('):
+                  assert forbidden not in c, (str(file), forbidden)
+          src=(root/'java/com/lucyago/instinctwatchscan/WatchScanActivity.java').read_text()
+          for required in ('retired.isChecked()', 'getServiceUuids().contains(REFERENCE)', 'scanner.stopScan(old)', 'onPause()', 'window.expired('):
+              assert required in src, required
+          print('Lab constraints checked')
+          PY
+      - name: Install Android SDK 35
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle --no-daemon :watchscan:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InstinctWatchScan-v10-watch-apk
+          path: watchscan/build/outputs/apk/debug/watchscan-debug.apk
