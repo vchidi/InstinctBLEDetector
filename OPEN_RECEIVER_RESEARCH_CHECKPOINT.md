@@ -46,3 +46,12 @@ Read-only review of the normal iOS Help screens, without configuration changes:
 - The Help menu also has Diagnostic Logs and User Guides and Resources. Do not generate/upload diagnostic bundles or collect credentials, raw health records, account identifiers or device serials. If useful, inspect only the visible menu labels and publicly documented guide links.
 
 **Decision:** the version and normal Help screens have now been reviewed. The source-code attribution route did not yield dependencies, and the official Apple Watch app does not meet the standalone requirement. The direct Wear OS receiver remains blocked on documented exact-model authorization/receiver availability. No new APK or verified glucose measurement. No personal identifiers or original screenshots added to repository.
+
+
+## Diagnostic-export menu and technical guide — 2027-01-01
+
+Normal iOS Help > Diagnostic Logs screen documents separate manual upload to the CareLink Personal audit log, periodic automatic upload, and local export for technical support. The local export is explicitly intended for troubleshooting. The screen does not disclose diagnostic format, content, crypto properties, or any transferable receiver authorization. No log was generated, collected, uploaded or published for this review; no settings changed. Do not treat this feature as an authorization or sensor-data API.
+
+The in-app User Guides and Resources menu includes a separate System Technical Guide, as well as guides for Instinct Go, Simplera and InPen. The previously located Spanish catalogue's June 2026 technical guide entry (M062591C007DOC1_A_FINAL_WEB.pdf, MAPS ID 531331-017, created 2026-03-24, 148 pages) was retrieved and reviewed at https://www.medtronic.com/content/dam/emanuals/diabetes/M062591C007DOC1_A_FINAL_WEB.pdf . It covers Simplera, not Instinct Go. The BLE 4.2 and security descriptions in that guide cannot be attributed to Instinct Go. The exact newer guide linked by the installed app is still needed if it differs; request only its public URL or public PDF. Even the newer guide may not disclose the receiver integration/protocol.
+
+No change to the direct watch receiver gate or clinical system.
